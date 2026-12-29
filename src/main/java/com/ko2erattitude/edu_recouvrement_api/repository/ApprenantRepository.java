@@ -17,12 +17,14 @@ public interface ApprenantRepository
             String matricule
         );
 
-    boolean
-        existsByEtablissement_IdEtablissementAndMatricule(
+    boolean existsByEtablissement_IdEtablissementAndMatricule(
             UUID idEtablissement,
             String matricule
         );
-
+    boolean existsByEtablissement_IdEtablissementAndTelephoneContact(
+                UUID idEtablissement,
+                String telephoneContact
+        );
     List<Apprenant>
         findAllByEtablissement_IdEtablissement(
             UUID idEtablissement

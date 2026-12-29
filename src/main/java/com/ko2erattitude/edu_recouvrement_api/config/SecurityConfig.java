@@ -53,7 +53,27 @@ public class SecurityConfig {
                     HttpMethod.POST,
                     "/api/mon-etablissement/utilisateurs"
                     ).hasRole("ADMIN_ETABLISSEMENT")
-                .anyRequest()
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/mon-etablissement/utilisateurs"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                        "/api/mon-etablissement/responsables-apprenants",
+                        "/api/mon-etablissement/responsables-apprenants/**"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/mon-etablissement/apprenants"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                        HttpMethod.PATCH,
+                        "/api/mon-etablissement/utilisateurs/*/statut"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                        "/api/mon-etablissement/annees-academiques",
+                        "/api/mon-etablissement/annees-academiques/**"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                    .anyRequest()
                 .denyAll()
             )
 

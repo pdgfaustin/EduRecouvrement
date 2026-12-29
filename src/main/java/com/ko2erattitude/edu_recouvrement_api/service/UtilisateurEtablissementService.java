@@ -6,10 +6,12 @@ import com.ko2erattitude.edu_recouvrement_api.entity.Utilisateur;
 import com.ko2erattitude.edu_recouvrement_api.enums.RoleUtilisateur;
 import com.ko2erattitude.edu_recouvrement_api.repository.*;
 import com.ko2erattitude.edu_recouvrement_api.exception.*;
-
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -181,6 +183,145 @@ public class UtilisateurEtablissementService {
                         ? null
                         : apprenant.getIdApprenant(),
                 utilisateur.isActif()
+        );
+    }
+    private static final List<RoleUtilisateur> ROLES_ADMINISTRABLES =
+        List.of(
+                RoleUtilisateur.AGENT_FINANCIER,
+                RoleUtilisateur.APPRENANT,
+                RoleUtilisateur.PARENT_TUTEUR
+        );
+    private Utilisateur administrateurConnecte() {
+
+        var authentication = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        if (!(authentication instanceof JwtAuthenticationToken jwt)
+                || !authentication.isAuthenticated()) {
+
+            throw new AccessDeniedException("Accès interdit.");
+        }
+
+        UUID idUtilisateur = UUID.fromString(
+                jwt.getToken().getSubject()
+        );
+
+        var utilisateur = utilisateurRepository
+                .findById(idUtilisateur)
+                .orElseThrow(() ->
+                        new AccessDeniedException("Accès interdit."));
+
+        if (!utilisateur.isActif()
+                || utilisateur.getRole()
+                        != RoleUtilisateur.ADMIN_ETABLISSEMENT
+                || utilisateur.getEtablissement() == null
+                || !utilisateur.getEtablissement().isActif()) {
+
+            throw new AccessDeniedException("Accès interdit.");
+        }
+
+        return utilisateur;
+    }
+    private UtilisateurResponseDTO toResponse(Utilisateur utilisateur) {
+
+        return new UtilisateurResponseDTO(
+                utilisateur.getIdUtilisateur(),
+                utilisateur.getNomComplet(),
+                utilisateur.getEmail(),
+                utilisateur.getRole(),
+
+                utilisateur.getEtablissement()
+                        .getIdEtablissement(),
+
+                utilisateur.getApprenant() == null
+                        ? null
+                        : utilisateur.getApprenant().getIdApprenant(),
+
+                utilisateur.isActif()
+        );
+    }
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('ADMIN_ETABLISSEMENT')")
+    public PageUtilisateursDTO lister(int page, int size) {
+
+        var administrateur = administrateurConnecte();
+
+        if (page < 0 || size < 1 || size > 100) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Paramètres de pagination invalides."
+            );
+        }
+
+        UUID idEtablissement = administrateur
+                .getEtablissement()
+                .getIdEtablissement();
+
+        var pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by("nomComplet").ascending()
+                        .and(Sort.by("idUtilisateur"))
+        );
+
+        var resultat = utilisateurRepository
+                .findAllByEtablissement_IdEtablissementAndRoleIn(
+                        idEtablissement,
+                        ROLES_ADMINISTRABLES,
+                        pageable
+                );
+
+        return new PageUtilisateursDTO(
+                resultat.getContent()
+                        .stream()
+                        .map(this::toResponse)
+                        .toList(),
+
+                resultat.getNumber(),
+                resultat.getSize(),
+                resultat.getTotalElements(),
+                resultat.getTotalPages()
+        );
+    }
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN_ETABLISSEMENT')")
+    public UtilisateurResponseDTO modifierStatut(
+            UUID idUtilisateur,
+            ModifierStatutUtilisateurDTO dto) {
+
+        var administrateur = administrateurConnecte();
+
+        UUID idEtablissement = administrateur
+                .getEtablissement()
+                .getIdEtablissement();
+
+        var utilisateur = utilisateurRepository
+                .findByIdUtilisateurAndEtablissement_IdEtablissementAndRoleIn(
+                        idUtilisateur,
+                        idEtablissement,
+                        ROLES_ADMINISTRABLES
+                )
+                .orElseThrow(() ->
+                        new RessourceIntrouvableException(
+                                "Utilisateur introuvable."
+                        ));
+
+        if (Boolean.TRUE.equals(dto.actif())
+                && utilisateur.getRole() == RoleUtilisateur.APPRENANT
+                && (utilisateur.getApprenant() == null
+                    || !utilisateur.getApprenant().isActif())) {
+
+            throw new ConflitMetierException(
+                    "La fiche apprenant est désactivée ou inexistante."
+            );
+        }
+
+        utilisateur.setActif(dto.actif());
+
+        return toResponse(
+                utilisateurRepository.saveAndFlush(utilisateur)
         );
     }
 }
