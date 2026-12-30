@@ -66,12 +66,100 @@ public class SecurityConfig {
                         "/api/mon-etablissement/apprenants"
                 ).hasRole("ADMIN_ETABLISSEMENT")
                 .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/mon-etablissement/apprenants"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
                         HttpMethod.PATCH,
                         "/api/mon-etablissement/utilisateurs/*/statut"
                 ).hasRole("ADMIN_ETABLISSEMENT")
                 .requestMatchers(
                         "/api/mon-etablissement/annees-academiques",
                         "/api/mon-etablissement/annees-academiques/**"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/niveaux"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/niveaux"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/niveaux/*/etat"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/promotions"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/promotions"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/promotions/*/etat"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/inscriptions"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/inscriptions",
+                    "/api/mon-etablissement/inscriptions/apprenants/*"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/inscriptions/*/statut"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/frais"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/frais"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/frais/*/etat"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/tarifications-frais"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/tarifications-frais"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/tarifications-frais/*/etat"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/creances/generer/ANNUELLE",
+                    "/api/mon-etablissement/creances/generer/SEMESTRIELLE",
+                    "/api/mon-etablissement/creances/generer/TRIMESTRIELLE",
+                    "/api/mon-etablissement/creances/generer/MENSUELLE"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/creances/inscriptions/*",
+                    "/api/mon-etablissement/creances/annees-academiques/*"
                 ).hasRole("ADMIN_ETABLISSEMENT")
                     .anyRequest()
                 .denyAll()
