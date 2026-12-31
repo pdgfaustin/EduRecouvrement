@@ -7,6 +7,9 @@ import com.ko2erattitude.edu_recouvrement_api.exception.*;
 import com.ko2erattitude.edu_recouvrement_api.repository.*;
 import com.ko2erattitude.edu_recouvrement_api.security.ContexteEtablissementService;
 
+import com.ko2erattitude.edu_recouvrement_api.security.ContexteFinancierService;
+import org.springframework.security.access.AccessDeniedException;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -28,14 +31,20 @@ public class InscriptionService {
     private final PromotionRepository promotionRepository;
     private final ContexteEtablissementService contexte;
     private final CreanceRepository creanceRepository;
-
+    private final HistoriqueRegularisationRepository historiqueRepository;
+    private final SoldeCreanceService soldeService;
+    private final ContexteFinancierService contexteFinancier;
+    
     public InscriptionService(
             InscriptionRepository inscriptionRepository,
             ApprenantRepository apprenantRepository,
             AnneeAcademiqueRepository anneeRepository,
             PromotionRepository promotionRepository,
             ContexteEtablissementService contexte,
-            CreanceRepository creanceRepository
+            CreanceRepository creanceRepository,
+            HistoriqueRegularisationRepository historiqueRepository,
+            SoldeCreanceService soldeService,
+            ContexteFinancierService contexteFinancier
     ) {
         this.inscriptionRepository = inscriptionRepository;
         this.apprenantRepository = apprenantRepository;
@@ -43,6 +52,9 @@ public class InscriptionService {
         this.promotionRepository = promotionRepository;
         this.contexte = contexte;
         this.creanceRepository = creanceRepository;
+        this.historiqueRepository = historiqueRepository;
+        this.soldeService = soldeService;
+        this.contexteFinancier = contexteFinancier;
     }
 
     @Transactional
@@ -177,13 +189,24 @@ public class InscriptionService {
             ModifierStatutInscriptionDTO dto
     ) {
 
-        UUID idEtablissement = contexte
-                .etablissementAdministrateur()
+        Utilisateur utilisateur =
+                contexteFinancier.utilisateurFinancier();
+
+        if (utilisateur.getRole()
+                != RoleUtilisateur.ADMIN_ETABLISSEMENT) {
+
+            throw new AccessDeniedException(
+                    "Seul l'administrateur peut modifier le statut d'une inscription."
+            );
+        }
+
+        UUID idEtablissement = utilisateur
+                .getEtablissement()
                 .getIdEtablissement();
 
         Inscription inscription = inscriptionRepository
                 .rechercherPourModification(
-                        idInscription, 
+                        idInscription,
                         idEtablissement
                 )
                 .orElseThrow(() ->
@@ -198,23 +221,21 @@ public class InscriptionService {
         StatutInscription nouveau =
                 dto.statutInscription();
 
+        String motif = dto.motif().trim();
+
         if (actuel == nouveau) {
             return convertir(inscription);
         }
 
         if (actuel == StatutInscription.TERMINEE) {
+
             throw new ConflitMetierException(
                     "Une inscription terminée ne peut plus être modifiée."
             );
         }
 
-        switch (nouveau) {
-
-            case ACTIVE -> verifierConditions(
-                    inscription.getApprenant(),
-                    inscription.getAnneeAcademique(),
-                    inscription.getPromotion()
-            );
+        TypeEvenementRegularisation evenement =
+                switch (nouveau) {
 
             case ANNULEE -> {
 
@@ -225,33 +246,146 @@ public class InscriptionService {
                             "L'année académique doit être ouverte."
                     );
                 }
-                if (creanceRepository
-                        .existsByEtablissement_IdEtablissementAndInscription_IdInscriptionAndStatutCreance(
-                                idEtablissement,
-                                idInscription,
-                                StatutCreance.ACTIVE
-                        )) {
 
-                    throw new ConflitMetierException(
-                            "Cette inscription possède des créances actives. Une régularisation financière est nécessaire avant son annulation."
-                    );
+                List<Creance> creances = creanceRepository
+                        .verrouillerParInscription(
+                                idEtablissement,
+                                idInscription
+                        );
+
+                // Vérifier toutes les créances avant toute modification
+
+                for (Creance creance : creances) {
+
+                    if (soldeService.calculerMontantPaye(creance)
+                            .signum() > 0) {
+
+                        throw new ConflitMetierException(
+                                "Cette inscription comporte des montants réglés. Une régularisation financière préalable est nécessaire."
+                        );
+                    }
                 }
+
+                // Annuler les créances actives
+
+                for (Creance creance : creances) {
+
+                    if (creance.getStatutCreance()
+                            == StatutCreance.ACTIVE) {
+
+                        creance.annulerSuiteInscription();
+
+                        enregistrerHistorique(
+                                inscription,
+                                creance,
+                                utilisateur,
+                                TypeEvenementRegularisation.ANNULATION_INSCRIPTION,
+                                "ACTIVE",
+                                "ANNULEE",
+                                motif
+                        );
+                    }
+                }
+
+                yield TypeEvenementRegularisation
+                        .ANNULATION_INSCRIPTION;
+            }
+
+            case ACTIVE -> {
+
+                verifierConditions(
+                        inscription.getApprenant(),
+                        inscription.getAnneeAcademique(),
+                        inscription.getPromotion()
+                );
+
+                List<Creance> creances = creanceRepository
+                        .verrouillerParInscription(
+                                idEtablissement,
+                                idInscription
+                        );
+
+                // Vérifier les conditions de réactivation
+
+                for (Creance creance : creances) {
+
+                    if (creance.isAnnuleeParInscription()) {
+
+                        if (!creance.getTarificationFrais().isActif()
+                                || !creance.getTarificationFrais()
+                                        .getFrais().isActif()) {
+
+                            throw new ConflitMetierException(
+                                    "Une ancienne tarification est désactivée. Une régularisation préalable est nécessaire."
+                            );
+                        }
+
+                        if (soldeService.calculerMontantPaye(creance)
+                                .signum() > 0) {
+
+                            throw new ConflitMetierException(
+                                    "Une créance annulée présente encore des montants réglés."
+                            );
+                        }
+                    }
+                }
+
+                // Réactiver uniquement les créances
+                // annulées suite à l'annulation de l'inscription
+
+                for (Creance creance : creances) {
+
+                    if (creance.isAnnuleeParInscription()) {
+
+                        creance.reactiverSuiteInscription();
+
+                        enregistrerHistorique(
+                                inscription,
+                                creance,
+                                utilisateur,
+                                TypeEvenementRegularisation.REACTIVATION_INSCRIPTION,
+                                "ANNULEE",
+                                "ACTIVE",
+                                motif
+                        );
+                    }
+                }
+
+                yield TypeEvenementRegularisation
+                        .REACTIVATION_INSCRIPTION;
             }
 
             case TERMINEE -> {
 
                 if (actuel != StatutInscription.ACTIVE
                         || inscription.getAnneeAcademique()
-                        .getStatutAnnee() != StatutAnnee.CLOTUREE) {
+                                .getStatutAnnee()
+                                != StatutAnnee.CLOTUREE) {
 
                     throw new ConflitMetierException(
                             "Seule une inscription active d'une année clôturée peut être terminée."
                     );
                 }
+
+                // Les créances restent exigibles,
+                // indépendamment du statut académique.
+
+                yield TypeEvenementRegularisation
+                        .FINALISATION_INSCRIPTION;
             }
-        }
+        };
 
         inscription.setStatutInscription(nouveau);
+
+        enregistrerHistorique(
+                inscription,
+                null,
+                utilisateur,
+                evenement,
+                actuel.name(),
+                nouveau.name(),
+                motif
+        );
 
         return convertir(inscription);
     }
@@ -369,5 +503,74 @@ public class InscriptionService {
                 inscription.getDateInscription(),
                 inscription.getStatutInscription()
         );
+    }
+    private void enregistrerHistorique(
+            Inscription inscription,
+            Creance creance,
+            Utilisateur utilisateur,
+            TypeEvenementRegularisation evenement,
+            String ancienStatut,
+            String nouveauStatut,
+            String motif
+    ) {
+
+        HistoriqueRegularisation historique =
+                new HistoriqueRegularisation(
+                        inscription.getEtablissement(),
+                        inscription,
+                        creance,
+                        utilisateur,
+                        evenement,
+                        ancienStatut,
+                        nouveauStatut,
+                        motif
+                );
+
+        historiqueRepository.save(historique);
+    }
+    @Transactional(readOnly = true)
+    public List<HistoriqueRegularisationResponseDTO>
+        listerRegularisations(UUID idInscription) {
+
+        UUID idEtablissement = contexte
+                .etablissementAdministrateur()
+                .getIdEtablissement();
+
+        inscriptionRepository
+                .findByIdInscriptionAndEtablissement_IdEtablissement(
+                        idInscription,
+                        idEtablissement
+                )
+                .orElseThrow(() ->
+                        new RessourceIntrouvableException(
+                                "Inscription introuvable."
+                        )
+                );
+
+        return historiqueRepository
+                .findAllByEtablissement_IdEtablissementAndInscription_IdInscriptionOrderByDateEvenementDesc(
+                        idEtablissement,
+                        idInscription
+                )
+                .stream()
+                .map(h -> new HistoriqueRegularisationResponseDTO(
+
+                        h.getIdHistoriqueRegularisation(),
+
+                        h.getInscription().getIdInscription(),
+
+                        h.getCreance() == null
+                                ? null
+                                : h.getCreance().getIdCreance(),
+
+                        h.getUtilisateur().getIdUtilisateur(),
+
+                        h.getTypeEvenement(),
+                        h.getAncienStatut(),
+                        h.getNouveauStatut(),
+                        h.getMotif(),
+                        h.getDateEvenement()
+                ))
+                .toList();
     }
 }

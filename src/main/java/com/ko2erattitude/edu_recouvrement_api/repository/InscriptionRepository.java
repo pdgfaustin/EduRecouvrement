@@ -5,6 +5,10 @@ import com.ko2erattitude.edu_recouvrement_api.enums.StatutCreance;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import com.ko2erattitude.edu_recouvrement_api.repository.projection.StatistiquesInscriptionsProjection;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -56,5 +60,30 @@ public interface InscriptionRepository
     Optional<Inscription> rechercherPourModification(
             @Param("idInscription") UUID idInscription,
             @Param("idEtablissement") UUID idEtablissement
+    );
+    @Query(value = """
+        SELECT
+            COUNT(*) AS "nombreInscriptions",
+
+            COUNT(*) FILTER (
+                WHERE statut_inscription = 'ACTIVE'
+            ) AS "nombreInscriptionsActives",
+
+            COUNT(*) FILTER (
+                WHERE statut_inscription = 'TERMINEE'
+            ) AS "nombreInscriptionsTerminees",
+
+            COUNT(*) FILTER (
+                WHERE statut_inscription = 'ANNULEE'
+            ) AS "nombreInscriptionsAnnulees"
+
+        FROM inscription
+
+        WHERE id_etablissement = :idEtablissement
+          AND id_annee_academique = :idAnneeAcademique
+        """, nativeQuery = true)
+    StatistiquesInscriptionsProjection statistiquesParAnnee(
+            @Param("idEtablissement") UUID idEtablissement,
+            @Param("idAnneeAcademique") UUID idAnneeAcademique
     );
 }

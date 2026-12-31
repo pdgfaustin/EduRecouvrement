@@ -61,4 +61,14 @@ public class InscriptionController {
                 dto
         );
     }
+    @GetMapping("/{idInscription}/regularisations")
+    public List<HistoriqueRegularisationResponseDTO>
+        listerRegularisations(
+            @PathVariable UUID idInscription
+    ) {
+
+        return inscriptionService.listerRegularisations(
+                idInscription
+        );
+    }
 }

@@ -56,6 +56,9 @@ public class Creance {
             nullable = false, length = 20)
     private StatutCreance statutCreance;
 
+    @Column(name = "annulee_par_inscription", nullable = false)
+    private boolean annuleeParInscription = false;
+    
     protected Creance() {
     }
 
@@ -122,8 +125,37 @@ public class Creance {
     public Instant getDateCreation() {
         return dateCreation;
     }
-
+    public boolean isAnnuleeParInscription() {
+        return annuleeParInscription;
+    }
     public StatutCreance getStatutCreance() {
         return statutCreance;
+    }
+    public void annulerSuiteInscription() {
+
+        if (statutCreance != StatutCreance.ACTIVE) {
+
+            throw new IllegalStateException(
+                    "Seule une créance active peut être annulée."
+            );
+        }
+
+        this.statutCreance = StatutCreance.ANNULEE;
+
+        this.annuleeParInscription = true;
+    }
+    public void reactiverSuiteInscription() {
+
+        if (statutCreance != StatutCreance.ANNULEE
+                || !annuleeParInscription) {
+
+            throw new IllegalStateException(
+                    "Cette créance ne peut pas être réactivée par l'inscription."
+            );
+        }
+
+        this.statutCreance = StatutCreance.ACTIVE;
+
+        this.annuleeParInscription = false;
     }
 }

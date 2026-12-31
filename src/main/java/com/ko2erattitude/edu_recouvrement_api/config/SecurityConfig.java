@@ -160,8 +160,106 @@ public class SecurityConfig {
                     HttpMethod.GET,
                     "/api/mon-etablissement/creances/inscriptions/*",
                     "/api/mon-etablissement/creances/annees-academiques/*"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT",
+                        "AGENT_FINANCIER")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/paiements/comptant"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/paiements/creances/*"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/comptes-encaissement"
                 ).hasRole("ADMIN_ETABLISSEMENT")
-                    .anyRequest()
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/comptes-encaissement"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/comptes-encaissement/*/etat"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/transactions-externes"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/transactions-externes",
+                    "/api/mon-etablissement/transactions-externes/*"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/transactions-externes/*/confirmer"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/mon-etablissement/paiements/rapprochement"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/paiements/transactions/*"
+                ).hasAnyRole("ADMIN_ETABLISSEMENT", "AGENT_FINANCIER")
+                .requestMatchers(
+                    HttpMethod.PATCH,
+                    "/api/mon-etablissement/paiements/*/annuler"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/inscriptions/*/regularisations"
+                ).hasRole("ADMIN_ETABLISSEMENT")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/situations-financieres/inscriptions/*"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/situations-financieres/apprenants/*"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/tableau-de-bord/annees-academiques/*"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/tableau-de-bord/annees-academiques/*/analyses/*"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/tableau-de-bord/annees-academiques/*/creances-en-retard"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/mon-etablissement/tableau-de-bord/encaissements"
+                ).hasAnyRole(
+                    "ADMIN_ETABLISSEMENT",
+                    "AGENT_FINANCIER"
+                )
+                .anyRequest()
                 .denyAll()
             )
 

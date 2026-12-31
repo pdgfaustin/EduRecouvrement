@@ -6,6 +6,7 @@ import com.ko2erattitude.edu_recouvrement_api.enums.*;
 import com.ko2erattitude.edu_recouvrement_api.exception.*;
 import com.ko2erattitude.edu_recouvrement_api.repository.*;
 import com.ko2erattitude.edu_recouvrement_api.security.ContexteEtablissementService;
+import com.ko2erattitude.edu_recouvrement_api.security.ContexteFinancierService;
 
 import java.time.YearMonth;
 import java.util.Locale;
@@ -32,20 +33,26 @@ public class CreanceService {
     private final TarificationFraisRepository tarificationRepository;
     private final AnneeAcademiqueRepository anneeRepository;
     private final ContexteEtablissementService contexte;
+    private final SoldeCreanceService soldeService;
+    private final ContexteFinancierService contexteFinancier;
 
-    public CreanceService(
-            CreanceRepository creanceRepository,
-            InscriptionRepository inscriptionRepository,
-            TarificationFraisRepository tarificationRepository,
-            AnneeAcademiqueRepository anneeRepository,
-            ContexteEtablissementService contexte
-    ) {
+    public CreanceService(CreanceRepository creanceRepository, 
+            InscriptionRepository inscriptionRepository, 
+            TarificationFraisRepository tarificationRepository, 
+            AnneeAcademiqueRepository anneeRepository, 
+            ContexteEtablissementService contexte, 
+            SoldeCreanceService soldeService, 
+            ContexteFinancierService contexteFinancier) {
         this.creanceRepository = creanceRepository;
         this.inscriptionRepository = inscriptionRepository;
         this.tarificationRepository = tarificationRepository;
         this.anneeRepository = anneeRepository;
         this.contexte = contexte;
+        this.soldeService = soldeService;
+        this.contexteFinancier = contexteFinancier;
     }
+
+    
 
     @Transactional
     public GenerationCreancesResponseDTO generer(
@@ -171,15 +178,16 @@ public class CreanceService {
                         .toList()
         );
     }
-
+    @PreAuthorize("hasAnyRole('ADMIN_ETABLISSEMENT', 'AGENT_FINANCIER')")
     @Transactional(readOnly = true)
     public List<CreanceResponseDTO> listerParInscription(
             UUID idInscription
     ) {
 
-        UUID idEtablissement = contexte
-                .etablissementAdministrateur()
-                .getIdEtablissement();
+        UUID idEtablissement = contexteFinancier
+                                .utilisateurFinancier()
+                                .getEtablissement()
+                                .getIdEtablissement();
 
         inscriptionRepository
                 .findByIdInscriptionAndEtablissement_IdEtablissement(
@@ -201,15 +209,16 @@ public class CreanceService {
                 .map(this::convertir)
                 .toList();
     }
-
+    @PreAuthorize("hasAnyRole('ADMIN_ETABLISSEMENT', 'AGENT_FINANCIER')")
     @Transactional(readOnly = true)
     public List<CreanceResponseDTO> listerParAnnee(
             UUID idAnneeAcademique
     ) {
 
-        UUID idEtablissement = contexte
-                .etablissementAdministrateur()
-                .getIdEtablissement();
+        UUID idEtablissement = contexteFinancier
+                                .utilisateurFinancier()
+                                .getEtablissement()
+                                .getIdEtablissement();
 
         anneeRepository
                 .findByIdAnneeAcademiqueAndEtablissement_IdEtablissement(
@@ -264,14 +273,15 @@ public class CreanceService {
 
     private CreanceResponseDTO convertir(Creance creance) {
 
-        BigDecimal montantPaye = creance.getMontantInitialPaye();
+        BigDecimal montantPaye = soldeService.calculerMontantPaye(creance);
 
         boolean annulee =
                 creance.getStatutCreance() == StatutCreance.ANNULEE;
 
-        BigDecimal reste = annulee
-                ? BigDecimal.ZERO
-                : creance.getMontantPrevu().subtract(montantPaye);
+        BigDecimal reste = soldeService.calculerResteAPayer(
+                            creance,
+                            montantPaye
+                    );
 
         String etatFinancier;
 
@@ -395,4 +405,5 @@ public class CreanceService {
             }
         };
     }
+    
 }
